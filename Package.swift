@@ -3,18 +3,38 @@
 
 import PackageDescription
 
+let rustLibDir = "\(Context.packageDirectory)/Native/typst-syntax-ffi/target/release"
+
 let package = Package(
     name: "Voila",
     platforms: [.macOS(.v15)],
+    products: [
+        .executable(
+            name: "voila",
+            targets: ["Voila"]
+        ),
+    ],
     dependencies: [
         .package(path: "../Vivace"),
     ],
     targets: [
-        // Targets are the basic building blocks of a package, defining a module or a test suite.
-        // Targets can depend on other targets in this package and products from dependencies.
+        .target(
+            name: "CTypstSyntax",
+            path: "Sources/CTypstSyntax",
+            publicHeadersPath: "include",
+            linkerSettings: [
+                .unsafeFlags(["-L\(rustLibDir)"]),
+                .linkedLibrary("typst_syntax_ffi"),
+                .linkedLibrary("ntdll", .when(platforms: [.windows])),
+                .linkedLibrary("userenv", .when(platforms: [.windows])),
+                .linkedLibrary("bcrypt", .when(platforms: [.windows])),
+                .linkedLibrary("ws2_32", .when(platforms: [.windows])),
+            ]
+        ),
         .executableTarget(
             name: "Voila",
             dependencies: [
+                "CTypstSyntax",
                 .product(name: "Vivace", package: "Vivace"),
                 .product(name: "Vivid", package: "Vivace"),
             ],

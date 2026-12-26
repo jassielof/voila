@@ -1,0 +1,4 @@
+module CTypstSyntax {
+    header "typst_syntax_ffi.h"
+    export *
+}
