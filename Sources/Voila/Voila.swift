@@ -20,10 +20,12 @@ struct Voila {
         let root = app.root
         root.setHelpOnEmptyArgs(true)
 
+        try AmalgamateCommand.register(on: root)
         try BundleCommand.register(on: root)
         try InfoCommand.register(on: root)
         try InstallCommand.register(on: root)
         try ListCommand.register(on: root)
+        try MinifyCommand.register(on: root)
         try UpdateCommand.register(on: root)
         try UninstallCommand.register(on: root)
 
