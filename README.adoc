@@ -21,13 +21,3 @@ These must be installed and available on your system:
 * `voila minify` (`min`) — Minify a `.typ` file using `typst-syntax`.
 
 Run `voila --help` or `voila <command> --help` for full usage details.
-
-== Building from Source
-
-Requires Swift 6.4+ and Rust/Cargo:
-
-[source,sh]
-----
-cargo build --release --manifest-path Native/typst-syntax-ffi/Cargo.toml --target-dir Native/typst-syntax-ffi/target
-swift build
-----
