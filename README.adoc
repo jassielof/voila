@@ -1,5 +1,33 @@
 = Voila
 
-Typst package manager, bundler, and minifier.
+A simple CLI tool for managing, bundling, amalgamating, and minifying Typst packages and projects.
 
+== Prerequisites
 
+These must be installed and available on your system:
+
+* Typst
+* Git
+
+== Commands
+
+* `voila bundle` (`build`, `pack`) — Build and install a package from `typst.toml`.
+* `voila install` — Install a package from a Git URL or alias (`gh`, `gl`, `bb`).
+* `voila uninstall` — Remove an installed local package or version.
+* `voila list` — List installed local and Universe cache packages.
+* `voila info` — Show metadata for an installed or remote package.
+* `voila update` — Instructions for refreshing installed packages.
+* `voila amalgamate` (`amalg`) — Combine a multi-file Typst project and its assets into a single `.typ` file.
+* `voila minify` (`min`) — Minify a `.typ` file using `typst-syntax`.
+
+Run `voila --help` or `voila <command> --help` for full usage details.
+
+== Building from Source
+
+Requires Swift 6.4+ and Rust/Cargo:
+
+[source,sh]
+----
+cargo build --release --manifest-path Native/typst-syntax-ffi/Cargo.toml --target-dir Native/typst-syntax-ffi/target
+swift build
+----
