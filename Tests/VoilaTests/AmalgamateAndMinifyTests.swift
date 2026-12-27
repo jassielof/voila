@@ -164,7 +164,7 @@ struct AmalgamatorTests {
         #expect(amalgamated.contains("#include \"also-nonexistent.typ\""))
     }
 
-    @Test("embeds images (PNG base64 & SVG), bibliography, JSON, YAML, CSV, TOML, XML, and read() assets")
+    @Test("embeds images (PNG Z85 & SVG), bibliography, JSON, YAML, CSV, TOML, XML, and read() assets")
     func embedsAllAssetsAndCompilesStandalone() throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent("voila-assets-\(UUID().uuidString)")
@@ -209,9 +209,9 @@ struct AmalgamatorTests {
 
         let amalgamated = try Amalgamator.amalgamate(entryFile: root.appendingPathComponent("main.typ").path)
 
-        // PNG referenced twice should only be base64-embedded once!
-        let b64Count = amalgamated.components(separatedBy: "__voila_b64(\"").count - 1
-        #expect(b64Count == 1)
+        // PNG referenced twice should only be Z85-embedded once!
+        let z85Count = amalgamated.components(separatedBy: "__voila_z85(\"").count - 1
+        #expect(z85Count == 1)
 
         // Compile the single amalgamated string in a completely empty directory (no assets on disk).
         try compileIsolated(amalgamated)
@@ -219,6 +219,50 @@ struct AmalgamatorTests {
         // Also minify the amalgamated output and verify it still compiles standalone!
         let minified = try Minifier.minify(amalgamated)
         #expect(minified.utf8.count < amalgamated.utf8.count)
+        try compileIsolated(minified)
+    }
+
+    @Test("Z85 encodes reference vector and decodes >64 KB and unaligned binary assets in Typst")
+    func z85LargeAndUnalignedPayloads() throws {
+        // ZeroMQ Z85 spec test vector: 0x864FD26FB559F75B -> "HelloWorld"
+        let specBytes = Data([0x86, 0x4F, 0xD2, 0x6F, 0xB5, 0x59, 0xF7, 0x5B])
+        #expect(Amalgamator.encodeZ85(specBytes) == "HelloWorld")
+        #expect(Amalgamator.encodeZ85(Data()) == "")
+
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("voila-z85-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root) }
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+
+        // 65,537 bytes (>64 KB and not a multiple of 4) — would have crashed a Typst `while` loop.
+        var bigBytes = Data(count: 65_537)
+        for i in 0..<bigBytes.count {
+            bigBytes[i] = UInt8((i * 31 + 17) & 0xFF)
+        }
+        let unalignedBytes = Data([0xDE, 0xAD, 0xBE, 0xEF, 0x42])
+
+        try Data().write(to: root.appendingPathComponent("empty.bin"))
+        try unalignedBytes.write(to: root.appendingPathComponent("five.bin"))
+        try bigBytes.write(to: root.appendingPathComponent("big.bin"))
+
+        try """
+        #let empty = read("empty.bin", encoding: none)
+        #let five = read("five.bin", encoding: none)
+        #let big = read("big.bin", encoding: none)
+        #assert.eq(empty.len(), 0)
+        #assert.eq(five.len(), 5)
+        #assert.eq(array(five), (222, 173, 190, 239, 66))
+        #assert.eq(big.len(), 65537)
+        #assert.eq(big.at(0), \(bigBytes[0]))
+        #assert.eq(big.at(12345), \(bigBytes[12345]))
+        #assert.eq(big.at(65536), \(bigBytes[65536]))
+        OK: #big.len()
+        """.write(to: root.appendingPathComponent("main.typ"), atomically: true, encoding: .utf8)
+
+        let amalgamated = try Amalgamator.amalgamate(entryFile: root.appendingPathComponent("main.typ").path)
+        try compileIsolated(amalgamated)
+
+        let minified = try Minifier.minify(amalgamated)
         try compileIsolated(minified)
     }
 

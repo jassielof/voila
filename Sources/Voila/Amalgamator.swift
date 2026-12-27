@@ -21,7 +21,7 @@ public struct AmalgamateOptions: Sendable, Equatable {
 /// - Local `#import` directives are hoisted once in topological order into module dictionaries
 ///   so shared/diamond imports never cause duplicate declarations.
 /// - Static asset references (`image`, `bibliography`, `json`, `yaml`, `csv`, `toml`, `xml`,
-///   `cbor`, `read`) are deduplicated and embedded as UTF-8 `bytes(...)` or Base64-decoded `bytes`.
+///   `cbor`, `read`) are deduplicated and embedded as UTF-8 `bytes(...)` or Z85-decoded `bytes`.
 public final class Amalgamator {
     private struct Edit {
         let start: Int
@@ -49,7 +49,7 @@ public final class Amalgamator {
     private let rootDir: String
     private let options: AmalgamateOptions
 
-    private var needsBase64Helper = false
+    private var needsZ85Helper = false
 
     // Hoisted local modules, keyed by canonical path.
     private var modulesByPath: [String: HoistedModule] = [:]
@@ -91,8 +91,8 @@ public final class Amalgamator {
     private func assembleDocument(body: String) -> String {
         var sections: [String] = []
 
-        if needsBase64Helper {
-            sections.append(Self.base64HelperSource)
+        if needsZ85Helper {
+            sections.append(Self.z85HelperSource)
         }
 
         if !assetOrder.isEmpty {
@@ -115,34 +115,57 @@ public final class Amalgamator {
         return sections.joined(separator: "\n\n")
     }
 
-    /// Fast pure-Typst Base64 decoder using byte-array indexing (`array(bytes(s))`).
-    private static let base64HelperSource = """
-        #let __voila_b64(s) = {
-          let lut = (0,) * 128
-          for (i, b) in array(bytes("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")).enumerate() {
-            lut.at(b) = i
-          }
-          let raw = array(bytes(s.replace(regex("\\\\s+"), "")))
-          let out = ()
-          let i = 0
-          let n = raw.len()
-          while i + 3 < n {
-            let a = lut.at(raw.at(i))
-            let b = lut.at(raw.at(i + 1))
-            let c3 = raw.at(i + 2)
-            let c4 = raw.at(i + 3)
-            out.push(a * 4 + calc.quo(b, 16))
-            if c3 != 61 {
-              let c = lut.at(c3)
-              out.push(calc.rem(b, 16) * 16 + calc.quo(c, 4))
-              if c4 != 61 {
-                let d = lut.at(c4)
-                out.push(calc.rem(c, 4) * 64 + d)
-              }
-            }
+    /// Standard Z85 alphabet (85 printable ASCII characters, excluding `"` and `\`).
+    private static let z85Alphabet = Array(
+        "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#".utf8
+    )
+
+    /// Encodes arbitrary binary data into Z85 (5 ASCII chars per 4 bytes, zero-padded on the final chunk).
+    public static func encodeZ85(_ data: Data) -> String {
+        guard !data.isEmpty else { return "" }
+        let bytes = Array(data)
+        let fullCount = bytes.count
+        let paddedCount = ((fullCount + 3) / 4) * 4
+        var out: [UInt8] = []
+        out.reserveCapacity((paddedCount / 4) * 5)
+
+        var i = 0
+        while i < paddedCount {
+            let b0 = UInt32(i < fullCount ? bytes[i] : 0)
+            let b1 = UInt32(i + 1 < fullCount ? bytes[i + 1] : 0)
+            let b2 = UInt32(i + 2 < fullCount ? bytes[i + 2] : 0)
+            let b3 = UInt32(i + 3 < fullCount ? bytes[i + 3] : 0)
+            var v = (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+
+            let c4 = Int(v % 85); v /= 85
+            let c3 = Int(v % 85); v /= 85
+            let c2 = Int(v % 85); v /= 85
+            let c1 = Int(v % 85); v /= 85
+            let c0 = Int(v)
+
+            out.append(z85Alphabet[c0])
+            out.append(z85Alphabet[c1])
+            out.append(z85Alphabet[c2])
+            out.append(z85Alphabet[c3])
+            out.append(z85Alphabet[c4])
             i += 4
-          }
-          bytes(out)
+        }
+
+        return String(decoding: out, as: UTF8.self)
+    }
+
+    /// Fast, branchless pure-Typst Z85 decoder using `array.chunks(5)` and native `int.to-bytes`.
+    /// Avoids Typst's 10,000-iteration `while` loop limit and hoists the lookup table once.
+    private static let z85HelperSource = """
+        #let __voila_z85_lut = {
+          let t = (0,) * 128
+          for (i, b) in array(bytes("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#")).enumerate() { t.at(b) = i }
+          t
+        }
+        #let __voila_z85(s, len) = {
+          if len == 0 { return bytes(()) }
+          let lut = __voila_z85_lut
+          array(bytes(s)).chunks(5).map(c => ((((lut.at(c.at(0)) * 85 + lut.at(c.at(1))) * 85 + lut.at(c.at(2))) * 85 + lut.at(c.at(3))) * 85 + lut.at(c.at(4))).to-bytes(endian: "big", size: 4)).join().slice(0, len)
         }
         """
 
@@ -801,12 +824,12 @@ public final class Amalgamator {
             if let text = String(data: data, encoding: .utf8) {
                 expression = "bytes(\(escapeTypstString(text)))"
             } else {
-                needsBase64Helper = true
-                expression = "__voila_b64(\"\(data.base64EncodedString())\")"
+                needsZ85Helper = true
+                expression = "__voila_z85(\"\(Self.encodeZ85(data))\", \(data.count))"
             }
         case .binaryBytes:
-            needsBase64Helper = true
-            expression = "__voila_b64(\"\(data.base64EncodedString())\")"
+            needsZ85Helper = true
+            expression = "__voila_z85(\"\(Self.encodeZ85(data))\", \(data.count))"
         }
 
         let asset = EmbeddedAsset(varName: varName, expression: expression)

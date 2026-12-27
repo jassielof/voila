@@ -7,7 +7,7 @@ public enum AmalgamateCommand {
             name: "amalgamate",
             brief: "Combine a multi-file Typst project into a single self-contained .typ file.",
             description: """
-                Recursively inlines local `#include` directives, hoists local `#import` modules once into scoped module dictionaries to avoid duplicate declarations, and embeds static assets (images, bibliographies, JSON, YAML, CSV, TOML, XML, CBOR, and `read` files) as UTF-8 or Base64 bytes.
+                Recursively inlines local `#include` directives, hoists local `#import` modules once into scoped module dictionaries to avoid duplicate declarations, and embeds static assets (images, bibliographies, JSON, YAML, CSV, TOML, XML, CBOR, and `read` files) as UTF-8 or Z85 bytes.
 
                 Namespaced package imports (such as `@preview/...` or `@local/...`) are always preserved untouched.
                 """
