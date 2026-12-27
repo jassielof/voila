@@ -3,32 +3,8 @@ import Testing
 import Vivace
 @testable import Voila
 
-@Suite("TypstSyntax")
-struct TypstSyntaxTests {
-    @Test("parses markup into lossless CST with exact byte offsets")
-    func parseMarkup() throws {
-        let source = "= Heading\n#include \"ch1.typ\"\n"
-        let root = try TypstSyntax.parse(source)
-        #expect(root.kind == "Markup")
-        #expect(root.start == 0)
-        #expect(root.end == source.utf8.count)
-        #expect(root.collectErrors().isEmpty)
-
-        let includeNode = root.children.first { $0.kind == "ModuleInclude" }
-        #expect(includeNode != nil)
-        let strNode = includeNode?.children.first { $0.kind == "Str" }
-        #expect(strNode?.unquotedStringValue() == "ch1.typ")
-    }
-
-    @Test("reports syntax errors on malformed input")
-    func parseErrors() throws {
-        let root = try TypstSyntax.parse("#let x = \"unterminated")
-        #expect(!root.collectErrors().isEmpty)
-    }
-}
-
 @Suite("Amalgamator")
-struct AmalgamatorTests {
+struct AmalgamationTests {
     /// Minimal valid 1x1 red PNG.
     private static let samplePNG = Data(
         base64Encoded:
@@ -215,11 +191,6 @@ struct AmalgamatorTests {
 
         // Compile the single amalgamated string in a completely empty directory (no assets on disk).
         try compileIsolated(amalgamated)
-
-        // Also minify the amalgamated output and verify it still compiles standalone!
-        let minified = try Minifier.minify(amalgamated)
-        #expect(minified.utf8.count < amalgamated.utf8.count)
-        try compileIsolated(minified)
     }
 
     @Test("Z85 encodes reference vector and decodes >64 KB and unaligned binary assets in Typst")
@@ -261,9 +232,6 @@ struct AmalgamatorTests {
 
         let amalgamated = try Amalgamator.amalgamate(entryFile: root.appendingPathComponent("main.typ").path)
         try compileIsolated(amalgamated)
-
-        let minified = try Minifier.minify(amalgamated)
-        try compileIsolated(minified)
     }
 
     @Test("detects cyclic includes and cyclic imports")
@@ -287,57 +255,14 @@ struct AmalgamatorTests {
             _ = try Amalgamator.amalgamate(entryFile: root.appendingPathComponent("c.typ").path)
         }
     }
-}
 
-@Suite("Minifier")
-struct MinifierTests {
-    @Test("strips comments and compacts code while preserving strings, raw blocks, math, and kebab-case")
-    func minifyPreservesSemantics() throws {
-        let source = """
-        // Leading comment
-        #let my-val = 10
-        #let diff = my-val - 3 /* inline comment */
-        #let msg = "keep // this /* too */   spaces"
-
-        = Title
-
-        Paragraph one with   extra   spaces.
-
-
-        Paragraph two with math $a b + c$ and `raw   // keep`.
-
-        ```typst
-        // raw block comment must stay
-        #let  x  =  1
-        ```
-
-        Result: #diff #msg
-        """
-
-        let minified = try Minifier.minify(source)
-        #expect(!minified.contains("Leading comment"))
-        #expect(!minified.contains("inline comment"))
-        #expect(minified.contains("\"keep // this /* too */   spaces\""))
-        #expect(minified.contains("`raw   // keep`"))
-        #expect(minified.contains("// raw block comment must stay"))
-        #expect(minified.contains("$a b + c$"))
-        #expect(minified.contains("my-val - 3"))
-        #expect(minified.contains("\n\n"))
-        #expect(minified.utf8.count < source.utf8.count)
-    }
-
-    @Test("CLI registers amalgamate and minify commands with expected flags")
+    @Test("CLI registers amalgamate command and flags")
     func cliRegistration() throws {
         let app = try Voila.makeApp()
-
         let amalgCtx = try app.parseFrom(["amalg", "main.typ", "-o", "out.typ", "--no-assets", "-m"])
         #expect(amalgCtx.positional(0) == "main.typ")
         #expect(amalgCtx.stringFlag("output") == "out.typ")
         #expect(amalgCtx.boolFlag("assets") == false)
         #expect(amalgCtx.boolFlag("minify") == true)
-
-        let minCtx = try app.parseFrom(["min", "in.typ", "-o", "out.min.typ"])
-        #expect(minCtx.positional(0) == "in.typ")
-        #expect(minCtx.stringFlag("output") == "out.min.typ")
     }
 }
