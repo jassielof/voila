@@ -1,0 +1,19 @@
+[package]
+name = "voila"
+version = "0.1.0"
+edition = "2021"
+description = "Typst package manager, bundler, amalgamator, and minifier"
+readme = "README.adoc"
+
+[[bin]]
+name = "voila"
+path = "src/main.rs"
+
+[dependencies]
+lipgloss = "0.1.3"
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+tempfile = "3"
+toml = "0.8"
+typst-syntax = "0.15"
+vivace = { path = "../Vivace" }
