@@ -605,6 +605,7 @@ version = "0.1.0"
 dependencies = [
  "lipgloss",
  "terminal_size",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
