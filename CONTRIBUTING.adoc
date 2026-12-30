@@ -2,24 +2,22 @@
 
 == Prerequisites
 
-* Swift 6.4+
-* Rust / Cargo
+* Rust / Cargo (edition 2021)
 * Typst (for running integration tests)
 * Git
 
 == Building from Source
 
-Build the Rust `typst-syntax` FFI static library first, then build or test the Swift package:
+[source,sh]
+----
+cargo build
+----
+
+== Running Tests and Checks
 
 [source,sh]
 ----
-cargo build --release --manifest-path Native/typst-syntax-ffi/Cargo.toml --target-dir Native/typst-syntax-ffi/target
-swift build
-----
-
-== Running Tests
-
-[source,sh]
-----
-swift test
+cargo test
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
 ----
