@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use vivace::{Command, Flag, ParseContext, Positional};
+use vivace::{Command, Flag, ParseContext, Positional, ValueHint};
 
 use crate::error::{TerminalUi, VoilaError};
 use crate::support;
@@ -16,11 +16,13 @@ pub fn command() -> Command {
         .aliases(["build", "pack"])
         .positional(
             Positional::new("manifest")
+                .completion_hint(ValueHint::FilePath)
                 .brief("Path to the typst.toml file or its directory. Defaults to the current directory."),
         )
         .flag(
             Flag::string("output-dir")
                 .short('o')
+                .completion_hint(ValueHint::DirPath)
                 .brief("Directory to place `<name>/<version>` in. Defaults to Typst's local package directory."),
         )
         .flag(

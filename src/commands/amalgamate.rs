@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use vivace::{Command, Flag, ParseContext, Positional, VivaceError};
+use vivace::{Command, Flag, ParseContext, Positional, ValueHint, VivaceError};
 
 use crate::amalgamator::{self, AmalgamateOptions};
 use crate::error::TerminalUi;
@@ -17,17 +17,20 @@ pub fn command() -> Command {
         .positional(
             Positional::new("entry")
                 .brief("Path to the entry .typ file.")
+                .completion_hint(ValueHint::FilePath)
                 .required(true),
         )
         .flag(
             Flag::string("output")
                 .short('o')
                 .value_hint("PATH")
+                .completion_hint(ValueHint::FilePath)
                 .brief("Write amalgamated output to this file instead of stdout."),
         )
         .flag(
             Flag::string("root")
                 .value_hint("DIR")
+                .completion_hint(ValueHint::DirPath)
                 .brief("Project root used to resolve leading-slash paths. Defaults to the entry file's directory."),
         )
         .flag(

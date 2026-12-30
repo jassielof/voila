@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use vivace::{Command, Flag, ParseContext, Positional, VivaceError};
+use vivace::{Command, Flag, ParseContext, Positional, ValueHint, VivaceError};
 
 use crate::error::{TerminalUi, VoilaError};
 use crate::minifier;
@@ -16,12 +16,14 @@ pub fn command() -> Command {
         .positional(
             Positional::new("input")
                 .brief("Path to the .typ file to minify.")
+                .completion_hint(ValueHint::FilePath)
                 .required(true),
         )
         .flag(
             Flag::string("output")
                 .short('o')
                 .value_hint("PATH")
+                .completion_hint(ValueHint::FilePath)
                 .brief("Write minified output to this file instead of stdout."),
         )
         .run(run)
