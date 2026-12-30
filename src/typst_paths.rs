@@ -124,10 +124,10 @@ fn base_directory(
     env: &HashMap<String, String>,
 ) -> Result<PathBuf, TypstPathError> {
     let place = location(os, package);
-    if let Some(var) = place.variable {
-        if let Some(path) = non_empty(env.get(var)) {
-            return Ok(PathBuf::from(path));
-        }
+    if let Some(var) = place.variable
+        && let Some(path) = non_empty(env.get(var))
+    {
+        return Ok(PathBuf::from(path));
     }
 
     let home = home_directory(os, env).ok_or(TypstPathError::HomeDirectoryNotFound)?;
@@ -139,10 +139,10 @@ fn base_directory(
 }
 
 fn home_directory(os: PlatformOs, env: &HashMap<String, String>) -> Option<&str> {
-    if os == PlatformOs::Windows {
-        if let Some(profile) = non_empty(env.get("USERPROFILE")) {
-            return Some(profile);
-        }
+    if os == PlatformOs::Windows
+        && let Some(profile) = non_empty(env.get("USERPROFILE"))
+    {
+        return Some(profile);
     }
     non_empty(env.get("HOME"))
 }

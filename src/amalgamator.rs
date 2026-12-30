@@ -280,19 +280,19 @@ impl Amalgamator {
                             }
                         }
                         SyntaxKind::FuncCall => {
-                            if self.options.embed_assets {
-                                if let Some(edit) = self.rewrite_asset_call(
+                            if self.options.embed_assets
+                                && let Some(edit) = self.rewrite_asset_call(
                                     next,
                                     source,
                                     next_start,
                                     true,
                                     Some(child_start),
                                     current_dir,
-                                )? {
-                                    edits.push(edit);
-                                    i += 2;
-                                    continue;
-                                }
+                                )?
+                            {
+                                edits.push(edit);
+                                i += 2;
+                                continue;
                             }
                             if let Some(edit) = rewrite_module_method_call(
                                 next,
@@ -362,13 +362,12 @@ impl Amalgamator {
                 }
             }
             SyntaxKind::FuncCall => {
-                if self.options.embed_assets {
-                    if let Some(edit) =
+                if self.options.embed_assets
+                    && let Some(edit) =
                         self.rewrite_asset_call(node, source, node_start, false, None, current_dir)?
-                    {
-                        edits.push(edit);
-                        return Ok(());
-                    }
+                {
+                    edits.push(edit);
+                    return Ok(());
                 }
                 if let Some(edit) =
                     rewrite_module_method_call(node, source, node_start, module_namespaces)
@@ -1091,16 +1090,14 @@ fn extract_import_exported_names(
         }
         cursor += child.len();
     }
-    if !has_items && names.is_empty() {
-        if let Some(path) = extract_module_source_path(import_node, source, start) {
-            if !path.starts_with('@') {
-                if let Some(stem) = Path::new(&path).file_stem().and_then(|s| s.to_str()) {
-                    if !stem.is_empty() {
-                        names.push(stem.to_string());
-                    }
-                }
-            }
-        }
+    if !has_items
+        && names.is_empty()
+        && let Some(path) = extract_module_source_path(import_node, source, start)
+        && !path.starts_with('@')
+        && let Some(stem) = Path::new(&path).file_stem().and_then(|s| s.to_str())
+        && !stem.is_empty()
+    {
+        names.push(stem.to_string());
     }
     names
 }
@@ -1231,10 +1228,10 @@ fn unquoted_str(node: &SyntaxNode, source: &str, start: usize) -> Option<String>
                         }
                         hex.push(hc);
                     }
-                    if let Ok(val) = u32::from_str_radix(&hex, 16) {
-                        if let Some(c) = char::from_u32(val) {
-                            out.push(c);
-                        }
+                    if let Ok(val) = u32::from_str_radix(&hex, 16)
+                        && let Some(c) = char::from_u32(val)
+                    {
+                        out.push(c);
                     }
                 }
                 Some(other) => out.push(other),

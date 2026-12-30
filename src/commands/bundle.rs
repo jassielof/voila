@@ -123,12 +123,11 @@ fn exclude_patterns(manifest_excludes: Option<&[String]>, output_dir: Option<&st
     let mut excludes = manifest_excludes
         .map(<[String]>::to_vec)
         .unwrap_or_default();
-    if let Some(dir) = output_dir {
-        if let Some(name) = Path::new(dir).file_name().and_then(|s| s.to_str()) {
-            if !excludes.iter().any(|e| e == name) {
-                excludes.push(name.to_string());
-            }
-        }
+    if let Some(dir) = output_dir
+        && let Some(name) = Path::new(dir).file_name().and_then(|s| s.to_str())
+        && !excludes.iter().any(|e| e == name)
+    {
+        excludes.push(name.to_string());
     }
     excludes
 }

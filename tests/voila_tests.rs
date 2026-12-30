@@ -8,7 +8,7 @@ use voila::git_source::GitSource;
 use voila::manifest::PackageManifest;
 use voila::support;
 use voila::typst_paths::{
-    package_directory_for, PlatformOs, TypstPackageDirectory, TypstPathError,
+    PlatformOs, TypstPackageDirectory, TypstPathError, package_directory_for,
 };
 use voila::version::matches_version_req;
 

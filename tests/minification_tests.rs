@@ -1,7 +1,7 @@
 use std::fs;
 use std::process::Command;
 
-use voila::amalgamator::{amalgamate, AmalgamateOptions};
+use voila::amalgamator::{AmalgamateOptions, amalgamate};
 use voila::minifier::minify;
 
 fn compile_isolated(typst_source: &str) {

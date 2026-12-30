@@ -32,14 +32,14 @@ fn collect_tokens(
 ) {
     match node.kind() {
         SyntaxKind::Raw | SyntaxKind::Str | SyntaxKind::Error => {
-            if let Some(text) = source.get(start..start + node.len()) {
-                if !text.is_empty() {
-                    tokens.push(Token {
-                        kind: node.kind(),
-                        text: text.to_string(),
-                        context,
-                    });
-                }
+            if let Some(text) = source.get(start..start + node.len())
+                && !text.is_empty()
+            {
+                tokens.push(Token {
+                    kind: node.kind(),
+                    text: text.to_string(),
+                    context,
+                });
             }
             return;
         }
@@ -49,14 +49,14 @@ fn collect_tokens(
 
     let children: Vec<&SyntaxNode> = node.children().collect();
     if children.is_empty() {
-        if let Some(text) = source.get(start..start + node.len()) {
-            if !text.is_empty() {
-                tokens.push(Token {
-                    kind: node.kind(),
-                    text: text.to_string(),
-                    context,
-                });
-            }
+        if let Some(text) = source.get(start..start + node.len())
+            && !text.is_empty()
+        {
+            tokens.push(Token {
+                kind: node.kind(),
+                text: text.to_string(),
+                context,
+            });
         }
         return;
     }
@@ -121,10 +121,10 @@ fn emit(tokens: &[Token]) -> String {
             if let Some(rendered) = render_space(&space, prev_non_space, token) {
                 out.push_str(rendered);
             }
-        } else if let Some(prev) = prev_non_space {
-            if needs_separator(prev, token) {
-                out.push(' ');
-            }
+        } else if let Some(prev) = prev_non_space
+            && needs_separator(prev, token)
+        {
+            out.push(' ');
         }
 
         out.push_str(&token.text);

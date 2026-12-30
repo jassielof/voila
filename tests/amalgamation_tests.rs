@@ -1,7 +1,7 @@
 use std::fs;
 use std::process::Command;
 
-use voila::amalgamator::{amalgamate, encode_z85, AmalgamateOptions};
+use voila::amalgamator::{AmalgamateOptions, amalgamate, encode_z85};
 
 /// Minimal valid 1x1 red PNG.
 const SAMPLE_PNG: &[u8] = &[
@@ -12,8 +12,7 @@ const SAMPLE_PNG: &[u8] = &[
     0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
 ];
 
-const SAMPLE_SVG: &str =
-    "<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'><rect width='10' height='10' fill='blue'/></svg>";
+const SAMPLE_SVG: &str = "<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'><rect width='10' height='10' fill='blue'/></svg>";
 
 fn compile_isolated(typst_source: &str) {
     let isolated = tempfile::tempdir().unwrap();

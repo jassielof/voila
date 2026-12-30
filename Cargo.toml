@@ -1,7 +1,7 @@
 [package]
 name = "voila"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 description = "Typst package manager, bundler, amalgamator, and minifier"
 readme = "README.adoc"
 

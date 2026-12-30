@@ -75,10 +75,10 @@ fn list_packages_in_root(
 
     let mut count = 0;
     for ns in namespaces {
-        if let Some(expected) = filter_namespace {
-            if ns != expected {
-                continue;
-            }
+        if let Some(expected) = filter_namespace
+            && ns != expected
+        {
+            continue;
         }
         count += list_namespace(&packages_root.join(&ns), &ns)?;
     }

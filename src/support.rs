@@ -487,11 +487,7 @@ fn match_class(class_pat: &[u8], byte: u8) -> bool {
     let negated = class_pat.len() >= 3 && class_pat[1] == b'!';
     let start = if negated { 2 } else { 1 };
     let matched = class_pat[start..class_pat.len() - 1].contains(&byte);
-    if negated {
-        !matched
-    } else {
-        matched
-    }
+    if negated { !matched } else { matched }
 }
 
 fn normalize_to_posix(path: &str) -> String {
