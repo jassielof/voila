@@ -16,4 +16,4 @@ serde = { version = "1", features = ["derive"] }
 tempfile = "3"
 toml = "0.8"
 typst-syntax = "0.15"
-vivace = { path = "../Vivace" }
+vivace = { git = "https://github.com/jassielof/vivace" }
