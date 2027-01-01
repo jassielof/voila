@@ -602,7 +602,6 @@ checksum = "e9df2af067a7953e9c3831320f35c1cc0600c30d44d9f7a12b01db1cd88d6b47"
 [[package]]
 name = "vivace"
 version = "0.1.0"
-source = "git+https://github.com/jassielof/vivace#c05e896ebec2f7f0397920ae65c9a7b3cf788145"
 dependencies = [
  "lipgloss",
  "terminal_size",
