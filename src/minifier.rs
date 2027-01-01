@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use typst_syntax::{SyntaxKind, SyntaxNode};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13,6 +15,7 @@ struct Token {
     kind: SyntaxKind,
     text: String,
     context: Context,
+    is_comment: bool,
 }
 
 /// Lossless-semantics, CST-driven Typst minifier powered directly by `typst-syntax`.
@@ -39,11 +42,20 @@ fn collect_tokens(
                     kind: node.kind(),
                     text: text.to_string(),
                     context,
+                    is_comment: false,
                 });
             }
             return;
         }
-        SyntaxKind::LineComment | SyntaxKind::BlockComment => return,
+        SyntaxKind::LineComment | SyntaxKind::BlockComment => {
+            tokens.push(Token {
+                kind: node.kind(),
+                text: String::new(),
+                context,
+                is_comment: true,
+            });
+            return;
+        }
         _ => {}
     }
 
@@ -56,6 +68,7 @@ fn collect_tokens(
                 kind: node.kind(),
                 text: text.to_string(),
                 context,
+                is_comment: false,
             });
         }
         return;
@@ -110,8 +123,14 @@ fn emit(tokens: &[Token]) -> String {
     let mut out = String::new();
     let mut prev_non_space: Option<&Token> = None;
     let mut pending_space: Option<Token> = None;
+    let mut saw_comment = false;
 
     for token in tokens {
+        if token.is_comment {
+            saw_comment = true;
+            continue;
+        }
+
         if matches!(token.kind, SyntaxKind::Space | SyntaxKind::Parbreak) {
             pending_space = Some(merge_space(pending_space, token));
             continue;
@@ -119,13 +138,15 @@ fn emit(tokens: &[Token]) -> String {
 
         if let Some(space) = pending_space.take() {
             if let Some(rendered) = render_space(&space, prev_non_space, token) {
-                out.push_str(rendered);
+                out.push_str(&rendered);
             }
-        } else if let Some(prev) = prev_non_space
+        } else if saw_comment
+            && let Some(prev) = prev_non_space
             && needs_separator(prev, token)
         {
             out.push(' ');
         }
+        saw_comment = false;
 
         out.push_str(&token.text);
         prev_non_space = Some(token);
@@ -134,15 +155,28 @@ fn emit(tokens: &[Token]) -> String {
     out.trim_matches([' ', '\t', '\r', '\n']).to_string()
 }
 
+fn trailing_indent(text: &str) -> &str {
+    text.rsplit('\n')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches('\r')
+}
+
 fn merge_space(existing: Option<Token>, incoming: &Token) -> Token {
     let Some(existing) = existing else {
         return incoming.clone();
     };
+    let indent = if incoming.text.contains('\n') {
+        trailing_indent(&incoming.text)
+    } else {
+        ""
+    };
     if existing.kind == SyntaxKind::Parbreak || incoming.kind == SyntaxKind::Parbreak {
         return Token {
             kind: SyntaxKind::Parbreak,
-            text: "\n\n".to_string(),
+            text: format!("\n\n{indent}"),
             context: existing.context,
+            is_comment: false,
         };
     }
     let newlines = existing.text.bytes().filter(|&b| b == b'\n').count()
@@ -151,51 +185,75 @@ fn merge_space(existing: Option<Token>, incoming: &Token) -> Token {
     {
         return Token {
             kind: SyntaxKind::Parbreak,
-            text: "\n\n".to_string(),
+            text: format!("\n\n{indent}"),
             context: Context::Markup,
+            is_comment: false,
         };
     }
     if newlines >= 1 {
+        let kept_indent = if incoming.text.contains('\n') {
+            indent
+        } else {
+            trailing_indent(&existing.text)
+        };
         return Token {
             kind: SyntaxKind::Space,
-            text: "\n".to_string(),
+            text: format!("\n{kept_indent}"),
             context: existing.context,
+            is_comment: false,
         };
     }
     existing
 }
 
-fn render_space(space: &Token, prev: Option<&Token>, next: &Token) -> Option<&'static str> {
+fn render_space<'a>(space: &'a Token, prev: Option<&Token>, next: &Token) -> Option<Cow<'a, str>> {
     let prev = prev?;
     match space.context {
         Context::Markup => {
-            if space.kind == SyntaxKind::Parbreak {
-                Some("\n\n")
-            } else if space.text.contains('\n') {
-                Some("\n")
+            let preserve_indent = matches!(
+                next.kind,
+                SyntaxKind::ListMarker | SyntaxKind::EnumMarker | SyntaxKind::TermMarker
+            );
+            let indent = if preserve_indent && space.text.contains('\n') {
+                trailing_indent(&space.text)
             } else {
-                Some(" ")
+                ""
+            };
+            if space.kind == SyntaxKind::Parbreak {
+                if indent.is_empty() {
+                    Some(Cow::Borrowed("\n\n"))
+                } else {
+                    Some(Cow::Owned(format!("\n\n{indent}")))
+                }
+            } else if space.text.contains('\n') {
+                if indent.is_empty() {
+                    Some(Cow::Borrowed("\n"))
+                } else {
+                    Some(Cow::Owned(format!("\n{indent}")))
+                }
+            } else {
+                Some(Cow::Borrowed(" "))
             }
         }
         Context::Math => {
             if space.text.contains('\n') {
-                Some("\n")
+                Some(Cow::Borrowed("\n"))
             } else {
-                Some(" ")
+                Some(Cow::Borrowed(" "))
             }
         }
-        Context::TightCode => needs_separator(prev, next).then_some(" "),
+        Context::TightCode => needs_separator(prev, next).then_some(Cow::Borrowed(" ")),
         Context::Code => {
             if space.text.contains('\n') {
                 if is_opening_bracket(prev.kind)
                     || is_closing_bracket(next.kind)
                     || prev.kind == SyntaxKind::Comma
                 {
-                    return needs_separator(prev, next).then_some(" ");
+                    return needs_separator(prev, next).then_some(Cow::Borrowed(" "));
                 }
-                return Some("\n");
+                return Some(Cow::Borrowed("\n"));
             }
-            needs_separator(prev, next).then_some(" ")
+            needs_separator(prev, next).then_some(Cow::Borrowed(" "))
         }
     }
 }
@@ -215,13 +273,14 @@ fn is_closing_bracket(kind: SyntaxKind) -> bool {
 }
 
 fn needs_separator(prev: &Token, next: &Token) -> bool {
-    if (prev.kind == SyntaxKind::Minus || next.kind == SyntaxKind::Minus)
-        && (is_word_like(prev) || is_word_like(next))
+    if (prev.kind == SyntaxKind::Minus
+        && (starts_with_word(next) || next.kind == SyntaxKind::Minus))
+        || (ends_with_word(prev) && next.kind == SyntaxKind::Minus)
     {
         return true;
     }
 
-    if is_word_like(prev) && is_word_like(next) {
+    if ends_with_word(prev) && starts_with_word(next) {
         return true;
     }
 
@@ -230,24 +289,36 @@ fn needs_separator(prev: &Token, next: &Token) -> bool {
     }
     // `<` followed by an identifier starts a Typst `<label>` instead of less-than.
     if prev.kind == SyntaxKind::Lt
-        && (matches!(next.kind, SyntaxKind::Eq | SyntaxKind::Lt) || is_word_like(next))
+        && (matches!(next.kind, SyntaxKind::Eq | SyntaxKind::Lt) || starts_with_word(next))
     {
         return true;
     }
     if prev.kind == SyntaxKind::Gt && matches!(next.kind, SyntaxKind::Eq | SyntaxKind::Gt) {
         return true;
     }
+    if matches!(
+        prev.kind,
+        SyntaxKind::Bang | SyntaxKind::Plus | SyntaxKind::Star | SyntaxKind::Slash
+    ) && next.kind == SyntaxKind::Eq
+    {
+        return true;
+    }
 
     false
 }
 
-fn is_word_like(token: &Token) -> bool {
-    let mut chars = token.text.chars();
-    let Some(first) = chars.next() else {
+fn ends_with_word(token: &Token) -> bool {
+    if token.kind == SyntaxKind::Underscore {
         return false;
-    };
-    let last = chars.last().unwrap_or(first);
-    is_ident_char(first) || is_ident_char(last)
+    }
+    token.text.chars().last().is_some_and(is_ident_char)
+}
+
+fn starts_with_word(token: &Token) -> bool {
+    if token.kind == SyntaxKind::Underscore {
+        return false;
+    }
+    token.text.chars().next().is_some_and(is_ident_char)
 }
 
 fn is_ident_char(c: char) -> bool {
