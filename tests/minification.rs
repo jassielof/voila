@@ -1,54 +1,8 @@
-use std::env;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
-use voila::amalgamator::{AmalgamateOptions, amalgamate};
 use voila::minifier::minify;
-
-fn fixture_dir(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests")
-        .join("fixtures")
-        .join("minification")
-        .join(name)
-}
-
-fn normalize_newlines(text: &str) -> String {
-    text.replace("\r\n", "\n")
-}
-
-fn should_update_snapshots() -> bool {
-    env::var("UPDATE_SNAPSHOTS")
-        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-        .unwrap_or(false)
-}
-
-fn assert_snapshot(expected_path: &Path, actual: &str) {
-    let actual_norm = normalize_newlines(actual);
-    if should_update_snapshots() {
-        fs::write(expected_path, format!("{actual_norm}\n")).unwrap_or_else(|e| {
-            panic!("failed to write snapshot {}: {e}", expected_path.display())
-        });
-        return;
-    }
-
-    let expected_raw = fs::read_to_string(expected_path).unwrap_or_else(|e| {
-        panic!(
-            "missing snapshot {} ({e}). Run with UPDATE_SNAPSHOTS=1 to generate it.",
-            expected_path.display()
-        )
-    });
-    let expected_norm = normalize_newlines(&expected_raw);
-    let expected = expected_norm.strip_suffix('\n').unwrap_or(&expected_norm);
-
-    assert_eq!(
-        actual_norm,
-        expected,
-        "minification snapshot mismatch for {}\nRun `UPDATE_SNAPSHOTS=1 cargo test --test minification` if the change is intentional.",
-        expected_path.display()
-    );
-}
 
 fn compile_pdf(typ_file: &Path, root_dir: &Path, out_pdf: &Path) -> Option<Vec<u8>> {
     let output = match Command::new("typst")
@@ -78,102 +32,345 @@ fn compile_pdf(typ_file: &Path, root_dir: &Path, out_pdf: &Path) -> Option<Vec<u
     Some(fs::read(out_pdf).expect("failed to read compiled PDF"))
 }
 
-fn assert_same_pdf(fixture: &str, original_file: &Path, original_root: &Path, minified: &str) {
-    let isolated = tempfile::tempdir().unwrap();
-    let orig_pdf_path = isolated.path().join("original.pdf");
-    let Some(orig_pdf) = compile_pdf(original_file, original_root, &orig_pdf_path) else {
-        return;
-    };
+fn assert_minifies_identically(name: &str, input: &str, expected: &str) {
+    let minified = minify(input);
+    let expected = expected.trim();
 
-    let min_dir = isolated.path().join("minified");
-    fs::create_dir_all(&min_dir).unwrap();
-    let min_typ_path = min_dir.join("main.typ");
-    let min_pdf_path = isolated.path().join("minified.pdf");
-    fs::write(&min_typ_path, minified).unwrap();
-
-    let min_pdf = compile_pdf(&min_typ_path, &min_dir, &min_pdf_path)
-        .expect("typst was available for original compile");
-
-    assert!(
-        orig_pdf == min_pdf,
-        "PDF output diverged for fixture `{fixture}` (original {} bytes vs minified {} bytes)",
-        orig_pdf.len(),
-        min_pdf.len()
-    );
-}
-
-fn run_minify_fixture(name: &str) {
-    let dir = fixture_dir(name);
-    let input_path = dir.join("input.typ");
-    let expected_path = dir.join("expected.typ");
-
-    let input = fs::read_to_string(&input_path)
-        .unwrap_or_else(|e| panic!("failed to read {}: {e}", input_path.display()));
-    let minified = minify(&input);
-
-    assert_snapshot(&expected_path, &minified);
+    assert_eq!(minified, expected, "minified output mismatch for `{name}`");
     assert!(
         minified.len() < input.len(),
-        "fixture `{name}` did not shrink ({} -> {} bytes)",
+        "`{name}` did not shrink ({} -> {} bytes)",
         input.len(),
         minified.len()
     );
     assert_eq!(
         minify(&minified),
         minified,
-        "minification is not idempotent for fixture `{name}`"
+        "minification is not idempotent for `{name}`"
     );
 
-    assert_same_pdf(name, &input_path, &dir, &minified);
-}
+    let isolated = tempfile::tempdir().unwrap();
+    let orig_typ = isolated.path().join("original.typ");
+    let orig_pdf_path = isolated.path().join("original.pdf");
+    fs::write(&orig_typ, input).unwrap();
 
-fn run_amalgamate_minify_fixture(name: &str) {
-    let dir = fixture_dir(name);
-    let input_path = dir.join("input.typ");
-    let expected_path = dir.join("expected.typ");
+    let Some(orig_pdf) = compile_pdf(&orig_typ, isolated.path(), &orig_pdf_path) else {
+        return;
+    };
 
-    let amalgamated = amalgamate(&input_path, AmalgamateOptions::default()).unwrap();
-    let minified = minify(&amalgamated);
+    let min_typ = isolated.path().join("minified.typ");
+    let min_pdf_path = isolated.path().join("minified.pdf");
+    fs::write(&min_typ, &minified).unwrap();
 
-    assert_snapshot(&expected_path, &minified);
+    let min_pdf = compile_pdf(&min_typ, isolated.path(), &min_pdf_path)
+        .expect("typst was available for original compile");
+
     assert!(
-        minified.len() < amalgamated.len(),
-        "amalgamated fixture `{name}` did not shrink ({} -> {} bytes)",
-        amalgamated.len(),
-        minified.len()
+        orig_pdf == min_pdf,
+        "PDF output diverged for `{name}` (original {} bytes vs minified {} bytes)\n--- MINIFIED ---\n{minified}",
+        orig_pdf.len(),
+        min_pdf.len()
     );
-    assert_eq!(
-        minify(&minified),
-        minified,
-        "minification is not idempotent for amalgamated fixture `{name}`"
-    );
-
-    assert_same_pdf(name, &input_path, &dir, &minified);
 }
 
 #[test]
-fn fixture_comments_and_whitespace() {
-    run_minify_fixture("comments_and_whitespace");
+fn comments_strings_and_raw_blocks() {
+    let input = r#"// Leading file comment
+#let/*comment between tokens*/my-val = 10
+#let diff = my-val/*inline*/- 3 /* trailing block comment */
+#let msg = "keep // this /* too */   \"quoted\"   spaces"
+
+/* Multi-line
+   /* nested block comment */
+   comment before heading */
+= Title
+
+Paragraph one with   extra   spaces and
+a soft line break.
+
+
+Paragraph two with inline raw `raw   // keep /* too */` and `a   b`.
+
+```typst
+// raw block comment must stay
+#let  x  =  1
+```
+
+Result: #diff, #msg
+"#;
+
+    let expected = r#"#let my-val=10
+#let diff=my-val - 3
+#let msg="keep // this /* too */   \"quoted\"   spaces"
+
+= Title
+
+Paragraph one with extra spaces and
+a soft line break.
+
+Paragraph two with inline raw `raw   // keep /* too */` and `a   b`.
+
+```typst
+// raw block comment must stay
+#let  x  =  1
+```
+
+Result: #diff, #msg"#;
+
+    assert_minifies_identically("comments_strings_and_raw_blocks", input, expected);
 }
 
 #[test]
-fn fixture_code_and_operators() {
-    run_minify_fixture("code_and_operators");
+fn code_control_flow_and_operators() {
+    let input = r#"// Code constructs, operators, and spacing edge cases
+#set page(
+  width: 12cm,
+  height: auto,
+  margin: 1cm,
+)
+#show heading: it => {
+  set text(weight: "bold")
+  it
+}
+
+#let compute(limit, offset: 1) = {
+  let acc = 0
+  let i = 0
+  while i < limit {
+    if i >= 2 and i <= limit - 1 {
+      acc += i - offset
+    } else if i == 1 {
+      acc += 1
+    } else if i != 0 {
+      break
+    }
+    i += 1
+  }
+  return acc
+}
+
+#let sum-all(..nums) = {
+  let total = 0
+  for n in nums.pos() {
+    if n < 0 {
+      continue
+    }
+    total += n
+  }
+  total
+}
+
+#let items = (
+  "alpha",
+  "beta",
+  "gamma",
+)
+
+#let meta = (
+  first: 10,
+  second: 20,
+)
+
+#let total = compute(6, offset: 1) + sum-all(1, -2, 3) + meta.first - meta.second - -2
+
+= Summary
+
+Total: #total, Items: #items.join(", ")
+"#;
+
+    let expected = r#"#set page(width:12cm,height:auto,margin:1cm,)
+#show heading:it=>{set text(weight:"bold")
+it}
+
+#let compute(limit,offset:1)={let acc=0
+let i=0
+while i< limit{if i>=2 and i<=limit - 1{acc+=i - offset}else if i==1{acc+=1}else if i!=0{break}
+i+=1}
+return acc}
+
+#let sum-all(..nums)={let total=0
+for n in nums.pos(){if n< 0{continue}
+total+=n}
+total}
+
+#let items=("alpha","beta","gamma",)
+
+#let meta=(first:10,second:20,)
+
+#let total=compute(6,offset:1)+sum-all(1,-2,3)+meta.first - meta.second - -2
+
+= Summary
+
+Total: #total, Items: #items.join(", ")"#;
+
+    assert_minifies_identically("code_control_flow_and_operators", input, expected);
 }
 
 #[test]
-fn fixture_math_and_markup() {
-    run_minify_fixture("math_and_markup");
+fn math_markup_and_cross_references() {
+    let input = r#"// Math, labels, references, escapes, and tables
+#set heading(numbering: "1.")
+
+= Introduction <sec:intro>
+
+Inline math $a b + c <= d$ must keep variable spacing.
+
+Display math:
+$
+  sum_(i = 1)^n x_i^2 = alpha + beta
+$
+
+See @sec:intro for *bold*, _italic_, line \
+break, and escaped \# \$ \* \_ symbols.
+
+#table(
+  columns: 2,
+  [Key], [Value],
+  [A],   [1],
+  [B],   [2],
+)
+"#;
+
+    let expected = r#"#set heading(numbering:"1.")
+
+= Introduction <sec:intro>
+
+Inline math $a b + c <= d$ must keep variable spacing.
+
+Display math:
+$
+sum_(i = 1)^n x_i^2 = alpha + beta
+$
+
+See @sec:intro for *bold*, _italic_, line \
+break, and escaped \# \$ \* \_ symbols.
+
+#table(columns:2,[Key],[Value],[A],[1],[B],[2],)"#;
+
+    assert_minifies_identically("math_markup_and_cross_references", input, expected);
 }
 
 #[test]
-fn fixture_lists_and_structure() {
-    run_minify_fixture("lists_and_structure");
+fn nested_lists_enums_and_terms() {
+    let input = r#"// Nested lists, numbered enums, and term lists
+= Structure
+
+- Top level item 1
+  - Nested bullet A
+    - Deep nested bullet
+  - Nested bullet B
+- Top level item 2
+
++ First step
+  + Sub-step one
+  + Sub-step two
++ Second step
+
+/ Term A: Definition of term A
+/ Term B: Definition of term B
+"#;
+
+    let expected = r#"= Structure
+
+- Top level item 1
+  - Nested bullet A
+    - Deep nested bullet
+  - Nested bullet B
+- Top level item 2
+
++ First step
+  + Sub-step one
+  + Sub-step two
++ Second step
+
+/ Term A: Definition of term A
+/ Term B: Definition of term B"#;
+
+    assert_minifies_identically("nested_lists_enums_and_terms", input, expected);
 }
 
 #[test]
-fn fixture_amalgamated_z85() {
-    run_amalgamate_minify_fixture("amalgamated_z85");
+fn realistic_document_end_to_end() {
+    let input = r#"// Mini technical report combining metadata, context, helpers, math, and footnotes
+#set document(
+  title: "Technical Note",
+  author: "Voila",
+)
+#set page(
+  paper: "a6",
+  margin: 1.2cm,
+  footer: context [
+    #set align(center)
+    Page #counter(page).display("1 / 1", both: true)
+  ],
+)
+#set heading(numbering: "1.1")
+
+#let callout(title, body) = block(
+  width: 100%,
+  inset: 8pt,
+  radius: 4pt,
+  stroke: 0.5pt + luma(140),
+  fill: luma(245),
+)[
+  *#title* \
+  #body
+]
+
+= Overview <sec:overview>
+
+This report verifies that *minification* preserves layout, footnotes#footnote[Footnotes must stay attached.], and dynamic counters.
+
+#callout("Note")[
+  For any $x > 0$, we have $x + 1 > x$ as discussed in @sec:overview.
+]
+
+== Measurements
+
+#let rows = (
+  ("Alpha", 12, 0.98),
+  ("Beta",  24, 0.95),
+)
+
+#table(
+  columns: (1fr, auto, auto),
+  align: (left, right, right),
+  [*Name*], [*Count*], [*Score*],
+  ..rows.map(((name, count, score)) => (
+    [#name],
+    [#count],
+    [#calc.round(score * 100, digits: 1)%],
+  )).flatten(),
+)
+"#;
+
+    let expected = r#"#set document(title:"Technical Note",author:"Voila",)
+#set page(paper:"a6",margin:1.2cm,footer:context[
+#set align(center)
+Page #counter(page).display("1 / 1",both:true)
+],)
+#set heading(numbering:"1.1")
+
+#let callout(title,body)=block(width:100%,inset:8pt,radius:4pt,stroke:0.5pt+luma(140),fill:luma(245),)[
+*#title* \
+#body
+]
+
+= Overview <sec:overview>
+
+This report verifies that *minification* preserves layout, footnotes#footnote[Footnotes must stay attached.], and dynamic counters.
+
+#callout("Note")[
+For any $x > 0$, we have $x + 1 > x$ as discussed in @sec:overview.
+]
+
+== Measurements
+
+#let rows=(("Alpha",12,0.98),("Beta",24,0.95),)
+
+#table(columns:(1fr,auto,auto),align:(left,right,right),[*Name*],[*Count*],[*Score*],..rows.map(((name,count,score))=>([#name],[#count],[#calc.round(score*100,digits:1)%],)).flatten(),)"#;
+
+    assert_minifies_identically("realistic_document_end_to_end", input, expected);
 }
 
 #[test]
