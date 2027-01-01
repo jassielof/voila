@@ -187,3 +187,21 @@ fn is_sep(c: char) -> bool {
         c == '/'
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn path_is_same_or_inside_checks_path_boundaries() {
+        let sep = std::path::MAIN_SEPARATOR_STR;
+        assert!(path_is_same_or_inside(
+            &format!("a{sep}b{sep}c"),
+            &format!("a{sep}b")
+        ));
+        assert!(!path_is_same_or_inside(
+            &format!("a{sep}bc"),
+            &format!("a{sep}b")
+        ));
+    }
+}

@@ -177,3 +177,27 @@ fn print_package_info(toml_path: &Path, monorepo_path: Option<&str>) -> Result<(
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    #[test]
+    fn resolves_installed_package_dir_by_latest_version() {
+        let tmp = tempfile::tempdir().unwrap();
+        for sub in [
+            "local/mypkg/0.1.0",
+            "local/mypkg/0.2.0",
+            "gh-typst/letter/0.1.0",
+        ] {
+            let dir = tmp.path().join(sub);
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("typst.toml"), "").unwrap();
+        }
+        let bare = resolve_installed_package_dir(tmp.path(), "mypkg").unwrap();
+        assert!(bare.to_string_lossy().contains("0.2.0"));
+        assert!(resolve_installed_package_dir(tmp.path(), "ghost").is_none());
+    }
+}

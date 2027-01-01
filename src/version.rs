@@ -54,3 +54,40 @@ fn satisfies(op: &str, cmp: Ordering) -> bool {
         _ => cmp == Ordering::Equal,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use semver::Version;
+
+    use super::*;
+
+    #[test]
+    fn version_requirements_support_all_operators() {
+        let v = Version::parse("0.13.0").unwrap();
+        let cases = [
+            (">0.12.0", true),
+            (">0.13.0", false),
+            ("<0.14.0", true),
+            ("<0.13.0", false),
+            (">=0.13.0", true),
+            (">=0.13.1", false),
+            ("<=0.13.0", true),
+            ("<=0.12.9", false),
+            ("==0.13.0", true),
+            ("=0.13.0", true),
+            ("=0.13.1", false),
+            ("!=0.13.0", false),
+            ("!=0.12.0", true),
+            ("0.13.0", true),
+            ("0.14.0", false),
+            (">= 0.12.0", true),
+            (">=0.12.0 <0.14.0", true),
+            (">=0.12.0 <0.13.0", false),
+            (">=", false),
+            (">=not-a-version", false),
+        ];
+        for (req, expected) in cases {
+            assert_eq!(matches_version_req(req, &v), expected, "req: {req}");
+        }
+    }
+}

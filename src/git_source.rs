@@ -136,3 +136,39 @@ fn join_segments(segments: &[&str]) -> PathBuf {
     }
     path
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+
+    #[test]
+    fn parses_git_aliases_and_urls() {
+        let alias = GitSource::parse("gh/example/demo/templates/report").unwrap();
+        assert_eq!(
+            alias.repo_url_for_clone,
+            "https://github.com/example/demo.git"
+        );
+        assert_eq!(alias.git_ref, None);
+        assert_eq!(
+            alias.path_in_repo,
+            PathBuf::from("templates").join("report")
+        );
+
+        let gh =
+            GitSource::parse("https://github.com/example/demo/tree/main/packages/report").unwrap();
+        assert_eq!(gh.repo_url_for_clone, "https://github.com/example/demo.git");
+        assert_eq!(gh.git_ref.as_deref(), Some("main"));
+        assert_eq!(gh.path_in_repo, PathBuf::from("packages").join("report"));
+
+        let gl = GitSource::parse("https://gitlab.com/org/repo/-/tree/v1.0/sub").unwrap();
+        assert_eq!(gl.repo_url_for_clone, "https://gitlab.com/org/repo.git");
+        assert_eq!(gl.git_ref.as_deref(), Some("v1.0"));
+        assert_eq!(gl.path_in_repo, PathBuf::from("sub"));
+
+        let bb = GitSource::parse("https://bitbucket.org/team/pkg.git").unwrap();
+        assert_eq!(bb.repo_url_for_clone, "https://bitbucket.org/team/pkg.git");
+        assert_eq!(bb.git_ref, None);
+    }
+}

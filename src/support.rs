@@ -623,3 +623,93 @@ pub fn run_process_checked(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    #[test]
+    fn glob_and_exclude_honors_gitignore_semantics() {
+        assert!(glob_match("*.typ", "a.typ"));
+        assert!(!glob_match("*.typ", "dir/a.typ"));
+        assert!(glob_match("**/*.typ", "dir/sub/a.typ"));
+        assert!(glob_match("[abc]x", "bx"));
+        assert!(glob_match("[!abc]x", "dx"));
+
+        let pdf = vec!["*.pdf".to_string()];
+        assert!(should_exclude("doc.pdf", false, &pdf));
+        assert!(should_exclude("nested/deeply/manual.pdf", false, &pdf));
+        assert!(!should_exclude("sub/doc.typ", false, &pdf));
+
+        let anchored = vec!["/*.pdf".to_string()];
+        assert!(should_exclude("doc.pdf", false, &anchored));
+        assert!(!should_exclude("sub/doc.pdf", false, &anchored));
+
+        let dir_only = vec!["build/".to_string()];
+        assert!(should_exclude("build", true, &dir_only));
+        assert!(should_exclude("build/x.txt", false, &dir_only));
+        assert!(!should_exclude("build", false, &dir_only));
+    }
+
+    #[test]
+    fn copy_package_files_rewrites_manifests_and_imports_and_skips_exclusions() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("src");
+        let dst = tmp.path().join("dst");
+        fs::create_dir_all(src.join("sub")).unwrap();
+        fs::create_dir_all(src.join("out")).unwrap();
+
+        fs::write(
+            src.join("typst.toml"),
+            "#:schema https://example.com/s.json\n[package]\nname = \"p\"\n",
+        )
+        .unwrap();
+        fs::write(
+            src.join("main.typ"),
+            "#import \"../main.typ\": *\nplain line\n",
+        )
+        .unwrap();
+        fs::write(src.join("sub/nested.typ"), "#import \"../main.typ\": x\n").unwrap();
+        fs::write(src.join("data.bin"), [0x00, 0x01, b'r', b'a', b'w']).unwrap();
+        fs::write(src.join("out/skipped.txt"), "build output").unwrap();
+
+        copy_package_files(
+            &src,
+            &dst,
+            &["out".to_string()],
+            "local/p",
+            "0.1.0",
+            "main.typ",
+        )
+        .unwrap();
+
+        assert_eq!(
+            fs::read_to_string(dst.join("typst.toml")).unwrap(),
+            "[package]\nname = \"p\"\n"
+        );
+        assert_eq!(
+            fs::read_to_string(dst.join("main.typ")).unwrap(),
+            "#import \"@local/p:0.1.0\": *\nplain line\n"
+        );
+        assert_eq!(
+            fs::read_to_string(dst.join("sub/nested.typ")).unwrap(),
+            "#import \"@local/p:0.1.0\": x\n"
+        );
+        assert_eq!(
+            fs::read(dst.join("data.bin")).unwrap(),
+            vec![0x00, 0x01, b'r', b'a', b'w']
+        );
+        assert!(!dst.join("out/skipped.txt").exists());
+    }
+
+    #[test]
+    fn validates_package_names() {
+        assert!(is_valid_package_name("example-package"));
+        assert!(is_valid_package_name("my_pkg"));
+        assert!(!is_valid_package_name("MyPackage"));
+        assert!(!is_valid_package_name("foo--bar"));
+        assert!(!is_valid_package_name("../foo"));
+    }
+}

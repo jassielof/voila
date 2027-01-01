@@ -33,3 +33,33 @@ impl PackageManifest {
         toml::from_str(toml_str)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_manifest() {
+        let manifest = PackageManifest::parse(
+            r#"
+            [package]
+            name = "my-pkg"
+            version = "0.2.1"
+            authors = ["Alice", "Bob"]
+            exclude = ["*.pdf"]
+            [template]
+            path = "template"
+            entrypoint = "main.typ"
+            "#,
+        )
+        .unwrap();
+        assert_eq!(
+            manifest.package.as_ref().unwrap().name.as_deref(),
+            Some("my-pkg")
+        );
+        assert_eq!(
+            manifest.template.as_ref().unwrap().path.as_deref(),
+            Some("template")
+        );
+    }
+}

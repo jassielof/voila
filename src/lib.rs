@@ -36,3 +36,17 @@ pub fn make_app() -> App {
 
     app
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cli_parses_bundle_defaults() {
+        let mut app = make_app();
+        let ctx = app.parse_from(&["bundle"]).unwrap();
+        assert!(!ctx.help_requested);
+        assert_eq!(ctx.positional(0), None);
+        assert_eq!(ctx.string_flag("namespace"), Some("local"));
+    }
+}

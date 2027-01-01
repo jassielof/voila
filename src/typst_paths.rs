@@ -150,3 +150,128 @@ fn home_directory(os: PlatformOs, env: &HashMap<String, String>) -> Option<&str>
 fn non_empty(value: Option<&String>) -> Option<&str> {
     value.map(String::as_str).filter(|s| !s.is_empty())
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+    use std::path::PathBuf;
+
+    use super::*;
+
+    fn expect_package_dir(
+        os: PlatformOs,
+        pkg: TypstPackageDirectory,
+        vars: &[(&str, &str)],
+        expected_parts: &[&str],
+    ) {
+        let env: HashMap<String, String> = vars
+            .iter()
+            .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+            .collect();
+        let actual = package_directory_for(pkg, os, &env).unwrap();
+        let mut expected = PathBuf::new();
+        for p in expected_parts {
+            expected.push(p);
+        }
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn data_and_cache_resolve_per_platform() {
+        expect_package_dir(
+            PlatformOs::Windows,
+            TypstPackageDirectory::Data,
+            &[("APPDATA", "R")],
+            &["R", "typst", "packages"],
+        );
+        expect_package_dir(
+            PlatformOs::Windows,
+            TypstPackageDirectory::Cache,
+            &[("LOCALAPPDATA", "L")],
+            &["L", "typst", "packages"],
+        );
+        expect_package_dir(
+            PlatformOs::Windows,
+            TypstPackageDirectory::Data,
+            &[("USERPROFILE", "H")],
+            &["H", "AppData", "Roaming", "typst", "packages"],
+        );
+        expect_package_dir(
+            PlatformOs::Windows,
+            TypstPackageDirectory::Cache,
+            &[("USERPROFILE", "H")],
+            &["H", "AppData", "Local", "typst", "packages"],
+        );
+        expect_package_dir(
+            PlatformOs::MacOs,
+            TypstPackageDirectory::Data,
+            &[("HOME", "H")],
+            &["H", "Library", "Application Support", "typst", "packages"],
+        );
+        expect_package_dir(
+            PlatformOs::MacOs,
+            TypstPackageDirectory::Cache,
+            &[("HOME", "H")],
+            &["H", "Library", "Caches", "typst", "packages"],
+        );
+        expect_package_dir(
+            PlatformOs::Linux,
+            TypstPackageDirectory::Data,
+            &[("XDG_DATA_HOME", "D")],
+            &["D", "typst", "packages"],
+        );
+        expect_package_dir(
+            PlatformOs::Linux,
+            TypstPackageDirectory::Cache,
+            &[("XDG_CACHE_HOME", "C")],
+            &["C", "typst", "packages"],
+        );
+        expect_package_dir(
+            PlatformOs::Linux,
+            TypstPackageDirectory::Data,
+            &[("HOME", "H")],
+            &["H", ".local", "share", "typst", "packages"],
+        );
+        expect_package_dir(
+            PlatformOs::Linux,
+            TypstPackageDirectory::Cache,
+            &[("HOME", "H")],
+            &["H", ".cache", "typst", "packages"],
+        );
+    }
+
+    #[test]
+    fn env_overrides_and_empty_vars_and_missing_home() {
+        expect_package_dir(
+            PlatformOs::Linux,
+            TypstPackageDirectory::Data,
+            &[
+                ("TYPST_PACKAGE_PATH", "custom/data"),
+                ("XDG_DATA_HOME", "D"),
+            ],
+            &["custom/data"],
+        );
+        expect_package_dir(
+            PlatformOs::Linux,
+            TypstPackageDirectory::Cache,
+            &[("TYPST_PACKAGE_CACHE_PATH", "custom/cache"), ("HOME", "H")],
+            &["custom/cache"],
+        );
+        expect_package_dir(
+            PlatformOs::Linux,
+            TypstPackageDirectory::Data,
+            &[
+                ("TYPST_PACKAGE_PATH", ""),
+                ("XDG_DATA_HOME", ""),
+                ("HOME", "H"),
+            ],
+            &["H", ".local", "share", "typst", "packages"],
+        );
+
+        let empty = HashMap::new();
+        assert_eq!(
+            package_directory_for(TypstPackageDirectory::Data, PlatformOs::Linux, &empty),
+            Err(TypstPathError::HomeDirectoryNotFound)
+        );
+    }
+}
