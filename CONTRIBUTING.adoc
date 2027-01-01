@@ -8,8 +8,12 @@
 
 == Building from Source
 
+Clone with submodules (or run `git submodule update --init`):
+
 [source,sh]
 ----
+git clone --recurse-submodules https://github.com/jassielof/voila
+cd voila
 cargo build
 ----
 
