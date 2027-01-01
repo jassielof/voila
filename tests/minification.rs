@@ -1,36 +1,6 @@
-use std::fs;
-use std::path::Path;
-use std::process::Command;
+mod common;
 
 use voila::minifier::minify;
-
-fn compile_pdf(typ_file: &Path, root_dir: &Path, out_pdf: &Path) -> Option<Vec<u8>> {
-    let output = match Command::new("typst")
-        .args([
-            "compile",
-            "--creation-timestamp",
-            "0",
-            "--ignore-system-fonts",
-            "--root",
-        ])
-        .arg(root_dir)
-        .arg(typ_file)
-        .arg(out_pdf)
-        .output()
-    {
-        Ok(out) => out,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
-        Err(e) => panic!("failed to run typst: {e}"),
-    };
-
-    assert!(
-        output.status.success(),
-        "typst compile failed for {}:\n{}",
-        typ_file.display(),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    Some(fs::read(out_pdf).expect("failed to read compiled PDF"))
-}
 
 fn assert_minifies_identically(name: &str, input: &str, expected: &str) {
     let minified = minify(input);
@@ -49,21 +19,8 @@ fn assert_minifies_identically(name: &str, input: &str, expected: &str) {
         "minification is not idempotent for `{name}`"
     );
 
-    let isolated = tempfile::tempdir().unwrap();
-    let orig_typ = isolated.path().join("original.typ");
-    let orig_pdf_path = isolated.path().join("original.pdf");
-    fs::write(&orig_typ, input).unwrap();
-
-    let Some(orig_pdf) = compile_pdf(&orig_typ, isolated.path(), &orig_pdf_path) else {
-        return;
-    };
-
-    let min_typ = isolated.path().join("minified.typ");
-    let min_pdf_path = isolated.path().join("minified.pdf");
-    fs::write(&min_typ, &minified).unwrap();
-
-    let min_pdf = compile_pdf(&min_typ, isolated.path(), &min_pdf_path)
-        .expect("typst was available for original compile");
+    let orig_pdf = common::compile_pdf(input);
+    let min_pdf = common::compile_pdf(&minified);
 
     assert!(
         orig_pdf == min_pdf,

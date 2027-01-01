@@ -36,7 +36,4 @@ jobs:
         with:
           submodules: true
       - uses: dtolnay/rust-toolchain@stable
-      - uses: typst-community/setup-typst@v4
-        with:
-          typst-version: "0.15.1"
       - run: cargo test

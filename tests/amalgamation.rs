@@ -1,5 +1,6 @@
+mod common;
+
 use std::fs;
-use std::process::Command;
 
 use voila::amalgamator::{AmalgamateOptions, amalgamate, encode_z85};
 
@@ -15,28 +16,8 @@ const SAMPLE_PNG: &[u8] = &[
 const SAMPLE_SVG: &str = "<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'><rect width='10' height='10' fill='blue'/></svg>";
 
 fn compile_isolated(typst_source: &str) {
-    let isolated = tempfile::tempdir().unwrap();
-    let typ_file = isolated.path().join("standalone.typ");
-    let pdf_file = isolated.path().join("standalone.pdf");
-    fs::write(&typ_file, typst_source).unwrap();
-
-    let output = match Command::new("typst")
-        .args(["compile"])
-        .arg(&typ_file)
-        .arg(&pdf_file)
-        .output()
-    {
-        Ok(out) => out,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
-        Err(e) => panic!("failed to run typst: {e}"),
-    };
-
-    assert!(
-        output.status.success(),
-        "typst compile failed:\n{}\n--- SOURCE ---\n{typst_source}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert!(pdf_file.is_file());
+    let pdf = common::compile_pdf(typst_source);
+    assert!(pdf.starts_with(b"%PDF-"));
 }
 
 #[test]

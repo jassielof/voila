@@ -17,3 +17,8 @@ tempfile = "3"
 toml = "0.8"
 typst-syntax = "0.15"
 vivace = { path = "dependencies/vivace" }
+
+[dev-dependencies]
+typst = "0.15"
+typst-assets = { version = "0.15", features = ["fonts"] }
+typst-pdf = "0.15"
