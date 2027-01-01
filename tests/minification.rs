@@ -56,12 +56,8 @@ Paragraph two with inline raw `raw   // keep /* too */` and `a   b`.
 Result: #diff, #msg
 "#;
 
-    let expected = r#"#let my-val=10
-#let diff=my-val - 3
-#let msg="keep // this /* too */   \"quoted\"   spaces"
-
+    let expected = r#"#let my-val=10;#let diff=my-val - 3;#let msg="keep // this /* too */   \"quoted\"   spaces"
 = Title
-
 Paragraph one with extra spaces and
 a soft line break.
 
@@ -135,29 +131,8 @@ fn code_control_flow_and_operators() {
 Total: #total, Items: #items.join(", ")
 "#;
 
-    let expected = r#"#set page(width:12cm,height:auto,margin:1cm,)
-#show heading:it=>{set text(weight:"bold")
-it}
-
-#let compute(limit,offset:1)={let acc=0
-let i=0
-while i< limit{if i>=2 and i<=limit - 1{acc+=i - offset}else if i==1{acc+=1}else if i!=0{break}
-i+=1}
-return acc}
-
-#let sum-all(..nums)={let total=0
-for n in nums.pos(){if n< 0{continue}
-total+=n}
-total}
-
-#let items=("alpha","beta","gamma",)
-
-#let meta=(first:10,second:20,)
-
-#let total=compute(6,offset:1)+sum-all(1,-2,3)+meta.first - meta.second - -2
-
+    let expected = r#"#set page(width:12cm,height:auto,margin:1cm);#show heading:it=>{set text(weight:"bold");it};#let compute(limit,offset:1)={let acc=0;let i=0;while i< limit{if i>=2 and i<=limit - 1{acc+=i - offset}else if i==1{acc+=1}else if i!=0{break};i+=1};return acc};#let sum-all(..nums)={let total=0;for n in nums.pos(){if n< 0{continue};total+=n};total};#let items=("alpha","beta","gamma");#let meta=(first:10,second:20);#let total=compute(6,offset:1)+sum-all(1,-2,3)+meta.first - meta.second - -2
 = Summary
-
 Total: #total, Items: #items.join(", ")"#;
 
     assert_minifies_identically("code_control_flow_and_operators", input, expected);
@@ -189,7 +164,6 @@ break, and escaped \# \$ \* \_ symbols.
 "#;
 
     let expected = r#"#set heading(numbering:"1.")
-
 = Introduction <sec:intro>
 
 Inline math $a b + c <= d$ must keep variable spacing.
@@ -202,7 +176,7 @@ $
 See @sec:intro for *bold*, _italic_, line \
 break, and escaped \# \$ \* \_ symbols.
 
-#table(columns:2,[Key],[Value],[A],[1],[B],[2],)"#;
+#table(columns:2,[Key],[Value],[A],[1],[B],[2])"#;
 
     assert_minifies_identically("math_markup_and_cross_references", input, expected);
 }
@@ -228,7 +202,6 @@ fn nested_lists_enums_and_terms() {
 "#;
 
     let expected = r#"= Structure
-
 - Top level item 1
   - Nested bullet A
     - Deep nested bullet
@@ -301,18 +274,12 @@ This report verifies that *minification* preserves layout, footnotes#footnote[Fo
 )
 "#;
 
-    let expected = r#"#set document(title:"Technical Note",author:"Voila",)
-#set page(paper:"a6",margin:1.2cm,footer:context[
-#set align(center)
-Page #counter(page).display("1 / 1",both:true)
-],)
-#set heading(numbering:"1.1")
-
-#let callout(title,body)=block(width:100%,inset:8pt,radius:4pt,stroke:0.5pt+luma(140),fill:luma(245),)[
+    let expected = r#"#set document(title:"Technical Note",author:"Voila");#set page(paper:"a6",margin:1.2cm,footer:context[
+#set align(center);Page #counter(page).display("1 / 1",both:true)
+]);#set heading(numbering:"1.1");#let callout(title,body)=block(width:100%,inset:8pt,radius:4pt,stroke:0.5pt+luma(140),fill:luma(245))[
 *#title* \
 #body
 ]
-
 = Overview <sec:overview>
 
 This report verifies that *minification* preserves layout, footnotes#footnote[Footnotes must stay attached.], and dynamic counters.
@@ -320,12 +287,10 @@ This report verifies that *minification* preserves layout, footnotes#footnote[Fo
 #callout("Note")[
 For any $x > 0$, we have $x + 1 > x$ as discussed in @sec:overview.
 ]
-
 == Measurements
+#let rows=(("Alpha",12,0.98),("Beta",24,0.95))
 
-#let rows=(("Alpha",12,0.98),("Beta",24,0.95),)
-
-#table(columns:(1fr,auto,auto),align:(left,right,right),[*Name*],[*Count*],[*Score*],..rows.map(((name,count,score))=>([#name],[#count],[#calc.round(score*100,digits:1)%],)).flatten(),)"#;
+#table(columns:(1fr,auto,auto),align:(left,right,right),[*Name*],[*Count*],[*Score*],..rows.map(((name,count,score))=>([#name],[#count],[#calc.round(score*100,digits:1)%])).flatten())"#;
 
     assert_minifies_identically("realistic_document_end_to_end", input, expected);
 }
